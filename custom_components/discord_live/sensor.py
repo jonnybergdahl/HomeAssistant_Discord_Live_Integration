@@ -36,6 +36,7 @@ class DiscordLiveUpcomingSensor(
 
     # Friendly names are prefixed with the group (device) name.
     _attr_has_entity_name = True
+    _attr_translation_key = "upcoming"
 
     def __init__(
         self,
@@ -49,11 +50,6 @@ class DiscordLiveUpcomingSensor(
         self._attr_device_info = group_device_info(entry)
         object_id = f"discord_live_{slugify(entry.title)}_upcoming"
         self.entity_id = f"sensor.{object_id}"
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return "Upcoming"
 
     def _upcoming_events(self) -> list[DiscordEvent]:
         """Return the group's still-active events, sorted by start time.

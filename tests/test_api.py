@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 import discord
 import pytest
 
@@ -46,6 +47,46 @@ async def test_login_failure(discord_client) -> None:
     discord_client.login.side_effect = discord.LoginFailure("bad")
     with pytest.raises(DiscordAuthError):
         await DiscordLiveClient("token").login()
+
+
+async def test_login_timeout(discord_client) -> None:
+    """A timeout, which is not an aiohttp.ClientError, is a connection error."""
+    discord_client.login.side_effect = TimeoutError
+    with pytest.raises(DiscordConnectionError):
+        await DiscordLiveClient("token").login()
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"), [(401, DiscordAuthError), (500, DiscordConnectionError)]
+)
+async def test_close_after_failed_login_closes_session(status, expected) -> None:
+    """The session discord.py opens at login is closed when the login failed."""
+    sessions = []
+    client_session = aiohttp.ClientSession
+
+    def create_session(*args, **kwargs) -> aiohttp.ClientSession:
+        sessions.append(client_session(*args, **kwargs))
+        return sessions[-1]
+
+    with (
+        patch("discord.http.aiohttp.ClientSession", side_effect=create_session),
+        patch(
+            "discord.http.HTTPClient.request",
+            side_effect=_http_error(discord.HTTPException, status),
+        ),
+    ):
+        client = DiscordLiveClient("token")
+        with pytest.raises(expected):
+            await client.login()
+        await client.close()
+
+    assert len(sessions) == 1
+    assert sessions[0].closed
+
+
+async def test_close_without_login() -> None:
+    """Closing a client that never logged in does nothing."""
+    await DiscordLiveClient("token").close()
 
 
 def _payload(**overrides) -> dict:

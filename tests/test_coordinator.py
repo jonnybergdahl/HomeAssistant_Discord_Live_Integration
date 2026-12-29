@@ -144,17 +144,43 @@ async def test_unavailable_guild(hass: HomeAssistant, mock_client) -> None:
     assert coordinator.data.events == [other_event]
 
 
-async def test_connection_error_keeps_previous_events(
-    hass: HomeAssistant, mock_config_entry, mock_client, mock_events
+async def test_connection_error_fails_update(
+    hass: HomeAssistant, mock_config_entry, mock_client, mock_events, caplog
 ) -> None:
-    """A transient error keeps the last known events."""
+    """The update fails when no guild can be fetched, and recovers afterwards."""
     coordinator = await _coordinator(hass, mock_config_entry)
 
     mock_client.events.side_effect = DiscordConnectionError("down")
     await coordinator.async_refresh()
+    await coordinator.async_refresh()
+
+    assert not coordinator.last_update_success
+    assert coordinator.failed_guilds == {GUILD_ID}
+    assert caplog.text.count("Error fetching events for guild") == 1
+
+    mock_client.events.side_effect = None
+    await coordinator.async_refresh()
 
     assert coordinator.last_update_success
+    assert not coordinator.failed_guilds
     assert coordinator.data.events == mock_events
+
+
+async def test_event_that_ended_during_outage(
+    hass: HomeAssistant, mock_config_entry, mock_client
+) -> None:
+    """An event that ended while Discord was down is recorded as ended."""
+    mock_client.events.return_value = [make_event(live=True)]
+    coordinator = await _coordinator(hass, mock_config_entry)
+
+    mock_client.events.side_effect = DiscordConnectionError("down")
+    await coordinator.async_refresh()
+    mock_client.events.side_effect = None
+    mock_client.events.return_value = []
+    await coordinator.async_refresh()
+
+    assert coordinator.live_events() == []
+    assert [e.event.id for e in coordinator.data.ended] == [1001]
 
 
 async def test_connection_error_without_data_fails_setup(

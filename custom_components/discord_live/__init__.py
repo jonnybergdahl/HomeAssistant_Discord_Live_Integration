@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 
 from .api import DiscordAuthError, DiscordConnectionError, DiscordLiveClient
-from .const import CONF_BOT_TOKEN
+from .const import CONF_BOT_TOKEN, DOMAIN
 from .coordinator import DiscordLiveCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,10 +39,14 @@ async def async_setup_entry(
         await client.login()
     except DiscordAuthError as err:
         await client.close()
-        raise ConfigEntryAuthFailed(str(err)) from err
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="invalid_auth"
+        ) from err
     except DiscordConnectionError as err:
         await client.close()
-        raise ConfigEntryNotReady(str(err)) from err
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="cannot_connect"
+        ) from err
 
     coordinator = DiscordLiveCoordinator(hass, entry, client)
     try:

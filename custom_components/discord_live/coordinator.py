@@ -96,6 +96,8 @@ class DiscordLiveCoordinator(DataUpdateCoordinator[DiscordLiveCoordinatorData]):
         self.guilds: dict[int, GuildInfo] = {}
         # Guilds the bot has lost access to (kicked, or guild deleted)
         self.unavailable_guilds: set[int] = set()
+        # Guilds whose events could not be fetched in the last update
+        self.failed_guilds: set[int] = set()
 
         self._last_guild_info_update: datetime | None = None
         # Working state, mutated across update cycles. Each cycle snapshots
@@ -131,7 +133,9 @@ class DiscordLiveCoordinator(DataUpdateCoordinator[DiscordLiveCoordinatorData]):
             try:
                 self.guilds[guild_id] = await self.client.guild_info(guild_id)
             except DiscordAuthError as err:
-                raise ConfigEntryAuthFailed(str(err)) from err
+                raise ConfigEntryAuthFailed(
+                    translation_domain=DOMAIN, translation_key="invalid_auth"
+                ) from err
             except DiscordGuildUnavailable as err:
                 _LOGGER.warning("Bot has no access to guild %s: %s", guild_id, err)
                 self.unavailable_guilds.add(guild_id)
@@ -140,30 +144,39 @@ class DiscordLiveCoordinator(DataUpdateCoordinator[DiscordLiveCoordinatorData]):
 
     async def _update_events(self) -> None:
         """Fetch the scheduled events of every guild in the group."""
-        failures = 0
         for guild_id in self.guild_ids:
             try:
                 events = await self.client.events(guild_id)
             except DiscordAuthError as err:
-                raise ConfigEntryAuthFailed(str(err)) from err
+                raise ConfigEntryAuthFailed(
+                    translation_domain=DOMAIN, translation_key="invalid_auth"
+                ) from err
             except DiscordGuildUnavailable as err:
                 if guild_id not in self.unavailable_guilds:
                     _LOGGER.warning("Bot has no access to guild %s: %s", guild_id, err)
                 self.unavailable_guilds.add(guild_id)
+                self.failed_guilds.discard(guild_id)
                 self._events_by_guild[guild_id] = []
                 continue
             except DiscordConnectionError as err:
-                # Keep the previously fetched events for this guild.
-                _LOGGER.warning("Error fetching events for guild %s: %s", guild_id, err)
-                failures += 1
+                # Keep the previously fetched events for this guild, but its
+                # live status is unknown until it can be fetched again.
+                if guild_id not in self.failed_guilds:
+                    _LOGGER.warning(
+                        "Error fetching events for guild %s: %s", guild_id, err
+                    )
+                self.failed_guilds.add(guild_id)
                 continue
             self.unavailable_guilds.discard(guild_id)
+            self.failed_guilds.discard(guild_id)
             self._events_by_guild[guild_id] = events
 
-        # Only fail the update outright when nothing could be fetched and we
-        # have nothing to fall back on.
-        if self.guild_ids and failures == len(self.guild_ids) and self.data is None:
-            raise UpdateFailed("Error fetching events from Discord")
+        # Fail the update when nothing could be fetched, so every entity becomes
+        # unavailable instead of showing old data.
+        if self.guild_ids and self.failed_guilds.issuperset(self.guild_ids):
+            raise UpdateFailed(
+                translation_domain=DOMAIN, translation_key="cannot_connect"
+            )
 
     def _update_live_state(self, now: datetime) -> None:
         """Track which events went live, and record when they ended."""
@@ -250,14 +263,27 @@ class DiscordLiveCoordinator(DataUpdateCoordinator[DiscordLiveCoordinatorData]):
         return [e for e in self.relevant_events() if e.guild_id == guild_id]
 
     def live_events(self, guild_id: int | None = None) -> list[DiscordEvent]:
-        """Return currently live events, optionally for a single guild."""
+        """Return currently live events, optionally for a single guild.
+
+        Guilds that could not be fetched in the last update are left out, since
+        their events may have ended.
+        """
         if not self.data:
             return []
         return [
             e
             for e in self.data.events
-            if e.live and (guild_id is None or e.guild_id == guild_id)
+            if e.live
+            and e.guild_id not in self.failed_guilds
+            and (guild_id is None or e.guild_id == guild_id)
         ]
+
+    def live_status_unknown(self) -> bool:
+        """Return whether a guild that could not be fetched was last seen live."""
+        return any(
+            e.live and e.guild_id in self.failed_guilds
+            for e in (self.data.events if self.data else [])
+        )
 
     def event_end_time(self, event: DiscordEvent) -> datetime:
         """Return the effective end time for an event.

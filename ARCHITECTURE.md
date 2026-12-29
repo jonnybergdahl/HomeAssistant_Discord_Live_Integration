@@ -41,7 +41,8 @@ graph TD
 - Converts discord.py objects to plain `GuildInfo` and `DiscordEvent` dataclasses.
 - Maps discord.py errors to `DiscordAuthError` (rejected token), `DiscordGuildUnavailable` (bot kicked, or guild gone) and `DiscordConnectionError` (everything else).
 - Events are fetched as raw API payloads and then turned into discord.py `ScheduledEvent` objects, because discord.py drops the `recurrence_rule` field. The rule is parsed into a `RecurrenceRule` (`recurrence.py`).
-- The rest of the integration and the tests never touch discord.py, so the client can be replaced by a plain aiohttp client or a separate package without changing anything else.
+- `close()` closes discord.py's HTTP session. It is needed after a failed login too, because discord.py opens the session before it checks the token.
+- The rest of the integration never touches discord.py, so the client can be replaced by a plain aiohttp client or a separate package without changing anything else.
 
 ### 2. Recurrence (`recurrence.py`)
 Discord returns only the next occurrence of a recurring event. `RecurrenceRule.occurrences()` expands the rule into later start times. It covers the patterns Discord supports: daily (optionally on a set of weekdays), weekly or every other week, monthly on the nth weekday, and yearly on a date. Occurrences keep the UTC time of day of the rule start, and the expansion is bounded so a malformed rule can't loop forever. No third-party library is needed, because `python-dateutil` isn't a Home Assistant core dependency.
@@ -67,7 +68,8 @@ The token and the selected guild IDs (as strings) are stored in the config entry
 - **Error handling**:
     - A rejected token raises `ConfigEntryAuthFailed`, which starts the reauth flow.
     - A guild the bot can no longer access is added to `unavailable_guilds`, and its binary sensor becomes unavailable. The other guilds keep updating.
-    - A connection error keeps that guild's previous events. The update only fails when every guild failed and there is no previous data.
+    - A guild that can't be fetched because of a connection error is added to `failed_guilds`. It keeps its previous events on the calendar and the upcoming sensor, but its live status is unknown: its binary sensor becomes unavailable, and `live_events()` leaves it out.
+    - When every guild failed, the update fails, so all entities become unavailable instead of showing old data. An event that ended in the meantime is recorded as ended at the first update that works again.
 
 ### 5. Platforms
 
@@ -82,7 +84,7 @@ The token and the selected guild IDs (as strings) are stored in the config entry
 
 #### Binary Sensor (`binary_sensor.py`)
 - **Guild sensor**: one per guild in the group. `on` while that guild has a live event.
-- **Group sensor**: one per group. `on` if *any* guild in the group has a live event.
+- **Group sensor**: one per group. `on` if *any* guild in the group has a live event, and unknown if the only guilds that may be live could not be fetched.
 - While live, attributes expose the event's name, link and type, and the event cover is shown as the entity picture.
 
 ## Design Decisions

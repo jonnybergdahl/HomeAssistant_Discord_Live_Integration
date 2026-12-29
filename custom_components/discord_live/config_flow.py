@@ -40,14 +40,15 @@ def _guild_selector(
     """Build a multi-select of guilds.
 
     ``extra_ids`` are selected guild IDs the bot is no longer a member of, kept
-    as options so they can be deselected.
+    as options so they can be deselected. Their names are not known, so they are
+    listed by ID, which the field description explains.
     """
     options = [
         selector.SelectOptionDict(value=str(g.id), label=g.name) for g in guilds
     ]
     known = {str(g.id) for g in guilds}
     options.extend(
-        selector.SelectOptionDict(value=gid, label=f"{gid} (no access)")
+        selector.SelectOptionDict(value=gid, label=gid)
         for gid in extra_ids or []
         if gid not in known
     )

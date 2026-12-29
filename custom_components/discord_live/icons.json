@@ -1,0 +1,23 @@
+{
+    "entity": {
+        "binary_sensor": {
+            "any_live": {
+                "default": "mdi:broadcast-off",
+                "state": {
+                    "on": "mdi:broadcast"
+                }
+            },
+            "server_live": {
+                "default": "mdi:broadcast-off",
+                "state": {
+                    "on": "mdi:broadcast"
+                }
+            }
+        },
+        "sensor": {
+            "upcoming": {
+                "default": "mdi:calendar-clock"
+            }
+        }
+    }
+}

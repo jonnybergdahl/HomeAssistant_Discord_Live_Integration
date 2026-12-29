@@ -143,6 +143,21 @@ async def test_options_flow(hass: HomeAssistant, mock_client, mock_config_entry)
     assert hass.states.get("binary_sensor.discord_live_other_server") is not None
 
 
+async def test_options_flow_lists_inaccessible_server(
+    hass: HomeAssistant, mock_client, mock_config_entry
+) -> None:
+    """A selected server the bot has left is listed by ID, to be deselected."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        data={**mock_config_entry.data, CONF_GUILD_IDS: [str(GUILD_ID), "999"]},
+    )
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+
+    options = result["data_schema"].schema[CONF_GUILD_IDS].config["options"]
+    assert {"value": "999", "label": "999"} in options
+
+
 async def test_options_flow_cannot_connect(
     hass: HomeAssistant, mock_client, mock_config_entry
 ) -> None:

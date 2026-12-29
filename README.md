@@ -12,6 +12,7 @@ An event counts as **live** while Discord reports it as *active*: when someone s
 - **Aggregate group sensor** that turns on when *any* server in the group has a live event
 - Edit the servers in a group at any time via the integration's options
 - Polls Discord's REST API every minute. No gateway connection and no privileged intents.
+- English and Swedish translations
 
 ## Bot setup
 
@@ -66,21 +67,25 @@ If you don't run any server, create your own for testing. In Discord, click **+*
 
 ## Installation
 
-### HACS (recommended)
+### Marketplace (recommended)
 
-Click the button to add this repository to HACS.
+Discord Live isn't listed in the Home Assistant Marketplace yet, so you add this repository to it as a custom repository first (Home Assistant 2026.11 or newer).
+
+Click the button to open this repository in the Marketplace, and confirm when Home Assistant asks to add it as a custom repository:
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jonnybergdahl&category=Integration&repository=HomeAssistant_Discord_Live_Integration)
 
-Then restart Home Assistant.
+Or add it by hand:
 
-You can also do the above manually:
-1. Open HACS in your Home Assistant instance
-2. Click the three-dot menu in the top right corner and select **Custom repositories**
-3. Add `https://github.com/jonnybergdahl/HomeAssistant_Discord_Live_Integration` as a custom repository with category **Integration**
-4. Click **Add**
-5. Search for **Discord Live** in HACS and click **Download**
-6. Restart Home Assistant
+1. Go to **Settings** > **Marketplace**
+2. Open the menu (⋮) in the top right corner and select **Custom repositories**
+3. Enter `https://github.com/jonnybergdahl/HomeAssistant_Discord_Live_Integration` as the repository, select **Integration** as the type, and select **Add**
+4. Search for **Discord Live** and open it
+5. Select **Install**, check the version, and select **Install** again
+
+No restart is needed. Home Assistant goes straight to the setup flow described below.
+
+> On Home Assistant 2026.10, use HACS instead: in HACS, open the menu (⋮) > **Custom repositories**, add the repository URL above with the type **Integration**, then search for **Discord Live**, click **Download**, and restart Home Assistant. Older versions aren't supported.
 
 ### Manual
 
@@ -113,7 +118,7 @@ If the bot token is reset or revoked, Home Assistant asks you to re-authenticate
 
 ## Entities
 
-Every group produces one Home Assistant device containing:
+Every group produces one Home Assistant device containing the entities below. If Discord can't be reached at all, they are all **unavailable** until it answers again.
 
 ### Calendar
 
@@ -125,7 +130,7 @@ Each event uses `<server> - <event name>` as its summary, the event description 
 
 ### Per-server binary sensors
 
-One **`binary_sensor.discord_live_<server>`** per server in the group. The sensor turns **on** while any event on that server is live, and **off** otherwise. It shows as **unavailable** if the bot loses access to the server.
+One **`binary_sensor.discord_live_<server>`** per server in the group. The sensor turns **on** while any event on that server is live, and **off** otherwise. It shows as **unavailable** if the bot loses access to the server, or while its events can't be fetched from Discord.
 
 The entity picture shows the live event's cover image while live, and the server icon otherwise.
 
@@ -146,7 +151,7 @@ The event attributes are populated only while the server has a live event; other
 
 ### Group aggregate sensor
 
-One **`binary_sensor.discord_live_<group>_any_live`** per group. Turns **on** whenever any server in the group has a live event.
+One **`binary_sensor.discord_live_<group>_any_live`** per group. Turns **on** whenever any server in the group has a live event. It shows as **unknown** if a server that was live can't be fetched and no other server is live.
 
 | Attribute | Description |
 |---|---|

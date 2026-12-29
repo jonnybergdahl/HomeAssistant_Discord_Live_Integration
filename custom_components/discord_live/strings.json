@@ -18,6 +18,9 @@
                 "description": "Select the servers to include in this group.",
                 "data": {
                     "guild_ids": "Servers"
+                },
+                "data_description": {
+                    "guild_ids": "Every server the bot is a member of is listed."
                 }
             },
             "reauth_confirm": {
@@ -25,6 +28,9 @@
                 "description": "Discord rejected the bot token. Enter a new token.",
                 "data": {
                     "bot_token": "Bot token"
+                },
+                "data_description": {
+                    "bot_token": "The new token, from the Bot page in the Discord Developer Portal. It must belong to a bot that is a member of the servers in this group."
                 }
             }
         },
@@ -48,6 +54,9 @@
                 "description": "Add or remove servers in this group.",
                 "data": {
                     "guild_ids": "Servers"
+                },
+                "data_description": {
+                    "guild_ids": "Every server the bot is a member of is listed. A server shown as a number is one the bot no longer has access to."
                 }
             }
         },
@@ -58,6 +67,31 @@
             "cannot_connect": "Could not connect to Discord. Please try again later.",
             "invalid_auth": "Discord rejected the bot token.",
             "unknown": "Unexpected error"
+        }
+    },
+    "entity": {
+        "binary_sensor": {
+            "any_live": {
+                "name": "Live"
+            }
+        },
+        "calendar": {
+            "events": {
+                "name": "Events"
+            }
+        },
+        "sensor": {
+            "upcoming": {
+                "name": "Upcoming"
+            }
+        }
+    },
+    "exceptions": {
+        "cannot_connect": {
+            "message": "Could not connect to Discord."
+        },
+        "invalid_auth": {
+            "message": "Discord rejected the bot token."
         }
     }
 }

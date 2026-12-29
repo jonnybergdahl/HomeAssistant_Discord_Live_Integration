@@ -20,6 +20,9 @@ from .recurrence import RecurrenceRule
 
 _LOGGER = logging.getLogger(__name__)
 
+# aiohttp raises a plain TimeoutError when a request exceeds its total timeout
+_CONNECTION_ERRORS = (aiohttp.ClientError, TimeoutError)
+
 
 class _IrrelevantWarningFilter(logging.Filter):
     """Drop discord.py warnings that do not apply to a REST-only client.
@@ -160,7 +163,6 @@ class DiscordLiveClient:
         """Initialize the client."""
         self._token = token
         self._client = discord.Client(intents=discord.Intents.none())
-        self._logged_in = False
 
     async def login(self) -> str:
         """Log in with the bot token and return the bot's user name."""
@@ -168,9 +170,8 @@ class DiscordLiveClient:
             await self._client.login(self._token)
         except discord.LoginFailure as err:
             raise DiscordAuthError(str(err)) from err
-        except (discord.HTTPException, aiohttp.ClientError) as err:
+        except (discord.HTTPException, *_CONNECTION_ERRORS) as err:
             raise DiscordConnectionError(str(err)) from err
-        self._logged_in = True
         user = self._client.user
         return user.name if user else ""
 
@@ -180,7 +181,7 @@ class DiscordLiveClient:
             return [_to_guild_info(g) async for g in self._client.fetch_guilds(limit=None)]
         except discord.HTTPException as err:
             raise self._map_http_error(err) from err
-        except aiohttp.ClientError as err:
+        except _CONNECTION_ERRORS as err:
             raise DiscordConnectionError(str(err)) from err
 
     async def guild_info(self, guild_id: int) -> GuildInfo:
@@ -189,7 +190,7 @@ class DiscordLiveClient:
             guild = await self._client.fetch_guild(guild_id)
         except discord.HTTPException as err:
             raise self._map_http_error(err) from err
-        except aiohttp.ClientError as err:
+        except _CONNECTION_ERRORS as err:
             raise DiscordConnectionError(str(err)) from err
         return _to_guild_info(guild)
 
@@ -203,7 +204,7 @@ class DiscordLiveClient:
             )
         except discord.HTTPException as err:
             raise self._map_http_error(err) from err
-        except aiohttp.ClientError as err:
+        except _CONNECTION_ERRORS as err:
             raise DiscordConnectionError(str(err)) from err
         state = self._client._connection  # noqa: SLF001
         return [
@@ -215,10 +216,12 @@ class DiscordLiveClient:
         ]
 
     async def close(self) -> None:
-        """Close the underlying HTTP session."""
-        if self._logged_in:
-            await self._client.close()
-            self._logged_in = False
+        """Close the underlying HTTP session.
+
+        discord.py opens the session before it checks the token, so this is
+        needed after a failed login too.
+        """
+        await self._client.close()
 
     @staticmethod
     def _map_http_error(err: discord.HTTPException) -> DiscordLiveError:

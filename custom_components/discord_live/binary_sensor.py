@@ -69,6 +69,8 @@ class DiscordLiveGuildSensor(
     _attr_device_class = BinarySensorDeviceClass.RUNNING
     # Friendly names are prefixed with the group (device) name.
     _attr_has_entity_name = True
+    # Only used for the icon, since the name is the server's name.
+    _attr_translation_key = "server_live"
 
     def __init__(
         self,
@@ -93,10 +95,11 @@ class DiscordLiveGuildSensor(
 
     @property
     def available(self) -> bool:
-        """Return False when the bot has lost access to the server."""
+        """Return False when the server's events could not be fetched."""
         return (
             super().available
             and self._guild_id not in self.coordinator.unavailable_guilds
+            and self._guild_id not in self.coordinator.failed_guilds
         )
 
     def _live_event(self) -> DiscordEvent | None:
@@ -146,6 +149,7 @@ class DiscordLiveGroupSensor(
     _attr_device_class = BinarySensorDeviceClass.RUNNING
     # Friendly names are prefixed with the group (device) name.
     _attr_has_entity_name = True
+    _attr_translation_key = "any_live"
 
     def __init__(
         self,
@@ -162,16 +166,16 @@ class DiscordLiveGroupSensor(
         self.entity_id = f"binary_sensor.{object_id}"
 
     @property
-    def name(self) -> str:
-        """Friendly name for the aggregate sensor."""
-        return "Live"
-
-    @property
     def is_on(self) -> bool | None:
-        """Return true if any event in the group is currently live."""
+        """Return true if any event in the group is currently live.
+
+        Unknown when the only servers that may be live could not be fetched.
+        """
         if self.coordinator.data is None:
             return None
-        return bool(self.coordinator.live_events())
+        if self.coordinator.live_events():
+            return True
+        return None if self.coordinator.live_status_unknown() else False
 
     @property
     def entity_picture(self) -> str | None:

@@ -36,6 +36,7 @@ class DiscordLiveCalendar(
 
     # Friendly names are prefixed with the group (device) name.
     _attr_has_entity_name = True
+    _attr_translation_key = "events"
 
     def __init__(
         self,
@@ -49,11 +50,6 @@ class DiscordLiveCalendar(
         object_id = f"discord_live_{slugify(entry.title)}"
         self._attr_suggested_object_id = object_id
         self.entity_id = f"calendar.{object_id}"
-
-    @property
-    def name(self) -> str:
-        """Return a friendly name for the calendar."""
-        return "Events"
 
     def _to_calendar_event(self, event: DiscordEvent) -> CalendarEvent:
         """Convert a DiscordEvent to a CalendarEvent."""
