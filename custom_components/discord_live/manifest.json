@@ -11,5 +11,5 @@
     "issue_tracker": "https://github.com/jonnybergdahl/HomeAssistant_Discord_Live_Integration/issues",
     "loggers": ["discord"],
     "requirements": ["discord.py==2.7.1"],
-    "version": "1.0.0"
+    "version": "1.0.1"
 }

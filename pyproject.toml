@@ -1,6 +1,6 @@
 [project]
 name = "homeassistant-discord-live"
-version = "1.0.0"
+version = "1.0.1"
 description = "Home Assistant integration for Discord scheduled events"
 license = {text = "MIT"}
 requires-python = ">=3.14.2"
