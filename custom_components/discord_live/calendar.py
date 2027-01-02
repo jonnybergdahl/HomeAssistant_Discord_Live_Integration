@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -20,6 +21,11 @@ if TYPE_CHECKING:
     from .api import DiscordEvent
 
     from . import DiscordLiveConfigEntry
+
+# Calendar triggers fetch the events again when a change is reported. Earlier
+# versions only read them every 15 minutes, and never fire for a start that is
+# moved to right now.
+TRIGGERS_FOLLOW_CHANGES = (MAJOR_VERSION, MINOR_VERSION) >= (2027, 1)
 
 
 async def async_setup_entry(
@@ -73,11 +79,8 @@ class DiscordLiveCalendar(
         """Update the calendar events, and report them if they changed."""
         changed = self._update_events()
         super()._handle_coordinator_update()
-        # Calendar triggers then fetch the events again. Added in 2027.1.
-        if changed and (
-            report := getattr(self, "async_update_event_listeners", None)
-        ):
-            report()
+        if changed:
+            self.async_update_event_listeners()
 
     def _update_events(self) -> bool:
         """Rebuild the calendar events, return True if they changed."""
@@ -146,7 +149,9 @@ class DiscordLiveCalendar(
         event starts slightly in the future instead. Discord doesn't say when an
         event started, so it keeps that start.
         """
-        start = min(event.scheduled_start, now) if event.live else event.scheduled_start
+        start = event.scheduled_start
+        if event.live and TRIGGERS_FOLLOW_CHANGES:
+            start = min(start, now)
         if before is None:
             if event.guild_id not in self._known_guilds:
                 return start
@@ -172,7 +177,7 @@ class DiscordLiveCalendar(
         It ends slightly in the future, so the end trigger can still fire.
         """
         end = min(calendar_event.end, now + TRIGGER_LEAD_TIME)
-        return replace(calendar_event, end=max(calendar_event.start, end))
+        return replace(calendar_event, start=min(calendar_event.start, end), end=end)
 
     def _open_events(self, now: datetime) -> dict[int, CalendarEvent]:
         """Return the calendar events that aren't over, by event ID.

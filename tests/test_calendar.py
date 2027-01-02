@@ -155,15 +155,21 @@ async def test_recurring_event_occurrences(
 
 NOW = datetime(2027, 1, 2, 12, tzinfo=dt_util.UTC)
 MINUTE = timedelta(minutes=1)
+CALENDAR_MODULE = "custom_components.discord_live.calendar"
 
 
 @pytest.fixture
 def report() -> Generator[MagicMock]:
-    """Mock the report to Home Assistant, which only exists from 2027.1."""
-    with patch.object(
-        DiscordLiveCalendar, "async_update_event_listeners", create=True
-    ) as mock_fn:
+    """Mock the report to Home Assistant."""
+    with patch.object(DiscordLiveCalendar, "async_update_event_listeners") as mock_fn:
         yield mock_fn
+
+
+@pytest.fixture(autouse=True)
+def triggers_follow_changes() -> Generator[None]:
+    """Behave as on Home Assistant 2027.1 or later."""
+    with patch(f"{CALENDAR_MODULE}.TRIGGERS_FOLLOW_CHANGES", True):
+        yield
 
 
 @pytest.fixture
@@ -299,6 +305,25 @@ async def test_event_over_before_its_planned_start(
     assert await _times(hass) == [(start, end)]
     assert hass.states.get(CALENDAR).state == "off"
     assert hass.states.get("sensor.discord_live_test_group_upcoming").state == "0"
+
+
+async def test_early_start_before_2027_1(
+    hass: HomeAssistant, mock_config_entry, mock_client, freezer, event
+) -> None:
+    """Triggers would miss a start that is moved, so the planned one is kept."""
+    await setup_integration(hass, mock_config_entry)
+    with patch(f"{CALENDAR_MODULE}.TRIGGERS_FOLLOW_CHANGES", False):
+        mock_client.events.return_value = [replace(event, status=STATUS_ACTIVE)]
+        await _poll(hass, mock_config_entry, freezer, 5)
+        assert await _times(hass) == [(event.scheduled_start, event.scheduled_end)]
+
+        # Over before its planned start, so nothing is left to come.
+        mock_client.events.return_value = []
+        await _poll(hass, mock_config_entry, freezer)
+        end = dt_util.utcnow() + TRIGGER_LEAD_TIME
+        assert await _times(hass) == [(end, end)]
+        await _poll(hass, mock_config_entry, freezer)
+        assert hass.states.get(CALENDAR).state == "off"
 
 
 async def test_stopped_before_its_planned_start_but_still_scheduled(

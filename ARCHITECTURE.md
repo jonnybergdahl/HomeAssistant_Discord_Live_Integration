@@ -76,11 +76,11 @@ The token and the selected guild IDs (as strings) are stored in the config entry
 #### Calendar (`calendar.py`)
 - Shows scheduled, live and recently ended events, plus the future occurrences of recurring events within the requested range. The future occurrences are expanded per request and keep their planned times.
 - The event end is the observed end once an event has ended, then the end time set in Discord, then the default of 2 hours (`DEFAULT_EVENT_DURATION_HOURS`).
-- The calendar events of what Discord returns, and of what has ended, are built once per coordinator update and kept. When they differ from the previous update, the calendar calls `async_update_event_listeners()` (Home Assistant 2027.1 or later), so calendar triggers fetch them again.
+- The calendar events of what Discord returns, and of what has ended, are built once per coordinator update and kept. When they differ from the previous update, the calendar calls `async_update_event_listeners()`. From Home Assistant 2027.1, calendar triggers then fetch them again. Earlier versions only update open calendar views.
 - Triggers never fire for a time that has already passed, and the coordinator only notices a start or end afterwards. The event times are set with that in mind:
     - **Live**: the end moves in 30-minute steps (`LIVE_END_STEP`) and stays at least one step ahead, so it doesn't change on every poll. This also works when the events are read while Discord can't be reached.
     - **Ended**: the end is set 10 seconds ahead (`TRIGGER_LEAD_TIME`) when it is noticed, and is fixed after that.
-    - **Started before its calendar event did** (early, or created and started between two polls): the start is set 10 seconds ahead when it is noticed. Discord doesn't tell when an event started, so the calendar event keeps that start.
+    - **Started before its calendar event did** (early, or created and started between two polls): the start is set 10 seconds ahead when it is noticed. Discord doesn't tell when an event started, so the calendar event keeps that start. Before Home Assistant 2027.1 an early start keeps the planned time instead, because triggers there would miss a start that is moved to right now.
     - **Gone, postponed or moved on without having been live, after its start had passed**: it gets an end in the same way, so every start trigger is followed by an end trigger.
     - **Live when its guild is fetched for the first time**: nothing is moved, so a restart during an event isn't a new start.
 - An event is followed by its ID from one update to the next, because its start time can change. An occurrence that is over is kept apart from the event, which may already be the next occurrence.
