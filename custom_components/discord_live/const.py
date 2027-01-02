@@ -15,3 +15,11 @@ DEFAULT_EVENT_DURATION_HOURS = 2
 ENDED_EVENT_RETENTION = timedelta(hours=24)
 # How far ahead the upcoming sensor lists repeats of recurring events
 UPCOMING_RECURRENCE_HORIZON = timedelta(days=30)
+# While an event is live, the end of its calendar event moves in steps of this
+# size and stays at least one step ahead. Calendar triggers look 15 minutes
+# ahead, so the end trigger can't fire while the event is still live.
+LIVE_END_STEP = timedelta(minutes=30)
+# Calendar triggers fetch changed events about a second after they are reported,
+# and ignore times that have passed by then. A start or end that is noticed
+# afterwards is set this far ahead.
+TRIGGER_LEAD_TIME = timedelta(seconds=10)

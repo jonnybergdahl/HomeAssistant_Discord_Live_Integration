@@ -234,11 +234,11 @@ class DiscordLiveCoordinator(DataUpdateCoordinator[DiscordLiveCoordinatorData]):
 
         Discord only returns the next occurrence of a recurring event. Later
         occurrences are expanded from its recurrence rule, up to ``until``, and
-        keep the duration of the current occurrence.
+        keep the planned duration of the current occurrence.
         """
         if event.recurrence is None:
             return []
-        duration = self.event_end_time(event) - event.scheduled_start
+        duration = self.planned_end_time(event) - event.scheduled_start
         return [
             replace(
                 event,
@@ -285,24 +285,37 @@ class DiscordLiveCoordinator(DataUpdateCoordinator[DiscordLiveCoordinatorData]):
             for e in (self.data.events if self.data else [])
         )
 
-    def event_end_time(self, event: DiscordEvent) -> datetime:
-        """Return the effective end time for an event.
+    def planned_end_time(self, event: DiscordEvent) -> datetime:
+        """Return the end time set on the event in Discord, or the default.
 
-        Uses the observed end once an event that was live has ended, then the
-        end time set on the event in Discord, and finally the default event
-        duration. An end is only used when it is after the start.
+        The end time set in Discord is only used when it is after the start.
         """
-        if self.data:
-            key = event_key(event)
-            for ended in self.data.ended:
-                if (
-                    event_key(ended.event) == key
-                    and ended.ended_at > event.scheduled_start
-                ):
-                    return ended.ended_at
         if event.scheduled_end and event.scheduled_end > event.scheduled_start:
             return event.scheduled_end
         return event.scheduled_start + timedelta(hours=DEFAULT_EVENT_DURATION_HOURS)
+
+    def observed_end_time(self, event: DiscordEvent) -> datetime | None:
+        """Return when an occurrence that was live was seen to have ended.
+
+        An occurrence that ended before its planned start, but that Discord
+        still returns as scheduled, hasn't ended: it may start again.
+        """
+        key = event_key(event)
+        for ended in self.data.ended if self.data else []:
+            if event_key(ended.event) == key and (
+                event.status == STATUS_COMPLETED
+                or ended.ended_at > event.scheduled_start
+            ):
+                return ended.ended_at
+        return None
+
+    def event_end_time(self, event: DiscordEvent) -> datetime:
+        """Return the effective end time for an event.
+
+        Uses the observed end once an event that was live has ended, and the
+        planned end before that.
+        """
+        return self.observed_end_time(event) or self.planned_end_time(event)
 
     def is_event_active(
         self, event: DiscordEvent, now: datetime | None = None

@@ -122,6 +122,8 @@ One **`calendar.discord_live_<group>`** entity listing the scheduled events for 
 
 Each event uses `<server> - <event name>` as its summary, the event description followed by the event link as its description, and the external location (for external events) as its location. An event uses the end time set in Discord, or lasts 2 hours if none is set. A live event stays open while it is live. Once an event ends, its end time is trimmed to when it actually ended, and it stays on the calendar for 24 hours.
 
+From Home Assistant 2027.1, calendar triggers follow events that are rescheduled, start early, run long, end early or are cancelled. In earlier versions they can fire at an outdated time, or not at all. The events are checked once a minute, so a trigger for an early start or for the end of an event fires up to a minute or two after it happened.
+
 **Recurring events** are shown with all their future occurrences. Discord only returns the next occurrence, so later ones are calculated from the event's repeat rule, and they keep the duration of the next occurrence. A single later occurrence that was moved or cancelled in Discord still shows at its regular time. Those one-off changes aren't part of Discord's documented API, so they aren't handled.
 
 ### Per-server binary sensors

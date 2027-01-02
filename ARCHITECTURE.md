@@ -64,7 +64,7 @@ The token and the selected guild IDs (as strings) are stored in the config entry
     - `ended`: recently ended occurrences (`EndedEvent`: a snapshot of the event plus `ended_at`).
 - **Ended events**: Discord stops returning an event once it completes, and a recurring event moves on to its next occurrence under the same ID. The coordinator remembers the last live snapshot of each event. When an event is no longer returned as active, the snapshot is recorded as ended at the current time with its status set to completed, and kept for 24 hours (`ENDED_EVENT_RETENTION`). Occurrences are identified by `(event ID, start time)`.
 - **Working state vs. snapshot**: the coordinator keeps mutable working state across update cycles (`_events_by_guild`, `_live`, `_ended`) and snapshots it into a fresh `DiscordLiveCoordinatorData` on every update. `self.data` is never mutated in place.
-- **Single source of truth**: the shared helpers `relevant_events()`, `calendar_events()`, `future_occurrences()`, `events_for_guild()`, `live_events()`, `event_end_time()` and `is_event_active()` are used by every platform, so the calendar and sensors stay consistent with each other.
+- **Single source of truth**: the shared helpers `relevant_events()`, `calendar_events()`, `future_occurrences()`, `events_for_guild()`, `live_events()`, `planned_end_time()`, `event_end_time()` and `is_event_active()` are shared by the platforms, so the calendar and sensors stay consistent with each other. The calendar adjusts the event times further, to make calendar triggers fire (see below).
 - **Error handling**:
     - A rejected token raises `ConfigEntryAuthFailed`, which starts the reauth flow.
     - A guild the bot can no longer access is added to `unavailable_guilds`, and its binary sensor becomes unavailable. The other guilds keep updating.
@@ -74,8 +74,16 @@ The token and the selected guild IDs (as strings) are stored in the config entry
 ### 5. Platforms
 
 #### Calendar (`calendar.py`)
-- Uses `calendar_events()` to show scheduled, live and recently ended events, plus the future occurrences of recurring events within the requested range.
-- The event end is the observed end once an event has ended, then the end time set in Discord, then the default of 2 hours (`DEFAULT_EVENT_DURATION_HOURS`). A live event is kept open at least 30 minutes past now.
+- Shows scheduled, live and recently ended events, plus the future occurrences of recurring events within the requested range. The future occurrences are expanded per request and keep their planned times.
+- The event end is the observed end once an event has ended, then the end time set in Discord, then the default of 2 hours (`DEFAULT_EVENT_DURATION_HOURS`).
+- The calendar events of what Discord returns, and of what has ended, are built once per coordinator update and kept. When they differ from the previous update, the calendar calls `async_update_event_listeners()` (Home Assistant 2027.1 or later), so calendar triggers fetch them again.
+- Triggers never fire for a time that has already passed, and the coordinator only notices a start or end afterwards. The event times are set with that in mind:
+    - **Live**: the end moves in 30-minute steps (`LIVE_END_STEP`) and stays at least one step ahead, so it doesn't change on every poll. This also works when the events are read while Discord can't be reached.
+    - **Ended**: the end is set 10 seconds ahead (`TRIGGER_LEAD_TIME`) when it is noticed, and is fixed after that.
+    - **Started before its calendar event did** (early, or created and started between two polls): the start is set 10 seconds ahead when it is noticed. Discord doesn't tell when an event started, so the calendar event keeps that start.
+    - **Gone, postponed or moved on without having been live, after its start had passed**: it gets an end in the same way, so every start trigger is followed by an end trigger.
+    - **Live when its guild is fetched for the first time**: nothing is moved, so a restart during an event isn't a new start.
+- An event is followed by its ID from one update to the next, because its start time can change. An occurrence that is over is kept apart from the event, which may already be the next occurrence.
 
 #### Sensor (`sensor.py`)
 `DiscordLiveUpcomingSensor` is designed for consumption by external devices like ESPHome.
